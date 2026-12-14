@@ -1,0 +1,2215 @@
+/* ==========================================================================
+   Vault-Lens — Hybrid A+B+C Refined Content Map Styles
+   核心设计原则：
+   1. 用表面亮度层级（Surface Elevation）替代重边框，彻底解决深色主题下边框泛滥
+   2. 适配暗/亮主题及 Things Customizer「青空」配色，自动继承用户字体与强调色
+   3. 14px~16px 舒适阅读字号与充足留白，零视觉噪声
+   ========================================================================== */
+
+.vl-view-root {
+  --vl-bg: var(--background-primary);
+  --vl-surface-rail: color-mix(in srgb, var(--background-primary) 95%, #7dd3fc 5%);
+  --vl-surface-card: color-mix(in srgb, var(--background-primary) 94%, #94b8e0 6%);
+  --vl-surface-card-hover: color-mix(in srgb, var(--background-primary) 90%, #94b8e0 10%);
+  --vl-surface-well: color-mix(in srgb, var(--background-primary) 72%, #000000 28%);
+  --vl-surface-pill: rgba(148, 184, 224, 0.08);
+  --vl-surface-popover: color-mix(in srgb, var(--background-primary) 90%, #94b8e0 10%);
+  --vl-hairline: rgba(148, 184, 224, 0.09);
+  --vl-hairline-hover: rgba(148, 184, 224, 0.18);
+  --vl-top-shine: inset 0 1px 0 rgba(255, 255, 255, 0.045);
+  --vl-accent-soft: color-mix(in srgb, var(--interactive-accent) 12%, transparent);
+  --vl-accent-soft-hover: color-mix(in srgb, var(--interactive-accent) 18%, transparent);
+  --vl-accent-ring: color-mix(in srgb, var(--interactive-accent) 32%, transparent);
+  --vl-heading-mint: color-mix(in srgb, var(--text-normal) 72%, var(--interactive-accent) 28%);
+
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 0 !important;
+  overflow: hidden;
+  background-color: var(--vl-bg);
+  color: var(--text-normal);
+  font-family: var(--font-interface);
+}
+
+.vl-view-root .vl-click {
+  user-select: none;
+  box-sizing: border-box;
+}
+
+.vl-view-root .vl-click:focus-visible {
+  outline: 1.5px solid var(--interactive-accent);
+  outline-offset: 2px;
+}
+
+.vl-view-root .vl-click[aria-disabled="true"] {
+  cursor: default;
+}
+
+.theme-light .vl-view-root {
+  --vl-surface-rail: color-mix(in srgb, var(--background-primary) 94%, #0f172a 6%);
+  --vl-surface-card: color-mix(in srgb, var(--background-primary) 96%, #0f172a 4%);
+  --vl-surface-card-hover: color-mix(in srgb, var(--background-primary) 92%, #0f172a 8%);
+  --vl-surface-well: rgba(15, 23, 42, 0.045);
+  --vl-surface-pill: rgba(15, 23, 42, 0.06);
+  --vl-surface-popover: var(--background-primary);
+  --vl-hairline: rgba(15, 23, 42, 0.08);
+  --vl-hairline-hover: rgba(15, 23, 42, 0.16);
+  --vl-top-shine: inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  --vl-heading-mint: var(--text-muted);
+}
+
+.vl-hidden {
+  display: none !important;
+}
+
+/* ==========================================================================
+   整体双栏壳体：左侧可折叠快选抽屉 + 右侧主画布
+   ========================================================================== */
+
+.vl-shell {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  overflow: hidden;
+}
+
+.vl-main-pane {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* --- 左侧专题快选抽屉（方案 B 质感，可随时收起） --- */
+.vl-drawer {
+  width: 0;
+  flex: 0 0 auto;
+  overflow: hidden;
+  background-color: var(--vl-surface-rail);
+  border-right: 1px solid transparent;
+  display: flex;
+  flex-direction: column;
+  transition: width 0.18s ease, border-color 0.18s ease;
+}
+
+.vl-drawer.is-open {
+  width: 236px;
+  border-right-color: var(--vl-hairline);
+}
+
+.vl-drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 12px 10px 16px;
+  flex-shrink: 0;
+}
+
+.vl-drawer-title {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text-muted);
+}
+
+.vl-drawer-scroll {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 4px 10px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.vl-drawer-section {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.vl-drawer-section-label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px 6px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--text-faint);
+}
+
+.vl-drawer-label-icon {
+  display: inline-flex;
+  color: var(--interactive-accent);
+}
+
+.vl-drawer-label-icon svg,
+.vl-drawer-tree-icon svg,
+.vl-drawer-chevron svg,
+.vl-drawer-unpin-btn svg {
+  width: 13px;
+  height: 13px;
+}
+
+.vl-drawer-fav-row,
+.vl-drawer-tree-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  min-height: 30px;
+  padding: 2px 8px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: none !important;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.vl-drawer-fav-row:hover,
+.vl-drawer-tree-row:hover {
+  background-color: var(--vl-surface-card);
+  color: var(--text-normal);
+}
+
+.vl-drawer-fav-row.is-active,
+.vl-drawer-tree-row.is-active {
+  background-color: var(--vl-accent-soft);
+  color: var(--interactive-accent);
+  font-weight: 500;
+}
+
+.vl-drawer-item-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 2px 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: none !important;
+}
+
+.vl-drawer-item-name {
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vl-drawer-count {
+  font-size: 11px;
+  color: var(--text-faint);
+  flex-shrink: 0;
+}
+
+.vl-drawer-tree-row.is-active .vl-drawer-count {
+  color: var(--interactive-accent);
+}
+
+.vl-active-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: var(--interactive-accent);
+  box-shadow: 0 0 6px var(--interactive-accent);
+  flex-shrink: 0;
+}
+
+.vl-drawer-unpin-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-faint);
+  opacity: 0;
+  cursor: pointer;
+  box-shadow: none !important;
+}
+
+.vl-drawer-fav-row:hover .vl-drawer-unpin-btn {
+  opacity: 1;
+}
+
+.vl-drawer-unpin-btn:hover {
+  color: var(--text-normal);
+  background-color: var(--vl-surface-pill);
+}
+
+.vl-drawer-chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-faint);
+  flex-shrink: 0;
+  cursor: pointer;
+  box-shadow: none !important;
+}
+
+.vl-drawer-chevron:hover {
+  color: var(--text-normal);
+  background-color: var(--vl-surface-pill);
+}
+
+.vl-drawer-chevron-spacer {
+  display: inline-block;
+  width: 18px;
+  flex-shrink: 0;
+}
+
+.vl-drawer-tree-icon {
+  display: inline-flex;
+  margin-right: 4px;
+  color: var(--text-faint);
+}
+
+/* ==========================================================================
+   顶部悬浮单行指令栏（方案 C + A 融合，清爽低噪声）
+   ========================================================================== */
+
+.vl-header {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 24px 8px;
+  background-color: var(--vl-bg);
+  z-index: 20;
+}
+
+.vl-command-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 7px 12px;
+  border-radius: 12px;
+  background-color: var(--vl-surface-card);
+  border: 1px solid var(--vl-hairline);
+  box-shadow: var(--vl-top-shine);
+}
+
+.vl-cmd-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 200px;
+}
+
+.vl-cmd-center {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 260px;
+  max-width: 440px;
+}
+
+.vl-cmd-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* 面包屑 */
+.vl-breadcrumbs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px;
+  min-width: 0;
+}
+
+.vl-crumb-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 7px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 13.5px;
+  font-weight: 500;
+  cursor: pointer;
+  box-shadow: none !important;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.vl-crumb-btn:hover {
+  background-color: var(--vl-surface-pill);
+  color: var(--text-normal);
+}
+
+.vl-crumb-btn.is-current {
+  color: var(--text-normal);
+  font-weight: 600;
+  cursor: default;
+}
+
+.vl-crumb-btn.is-current:hover {
+  background: transparent;
+}
+
+.vl-crumb-sep {
+  color: var(--text-faint);
+  font-size: 13px;
+  opacity: 0.7;
+  user-select: none;
+}
+
+.vl-crumb-home-icon,
+.vl-btn-icon-sm {
+  display: inline-flex;
+  align-items: center;
+}
+
+.vl-crumb-home-icon svg,
+.vl-icon-btn svg,
+.vl-btn-icon-sm svg {
+  width: 14px;
+  height: 14px;
+}
+
+.vl-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  box-shadow: none !important;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.vl-icon-btn:hover {
+  background-color: var(--vl-surface-pill);
+  color: var(--text-normal);
+}
+
+.vl-drawer-toggle-btn.is-active,
+.vl-star-pin-btn.is-pinned {
+  color: var(--interactive-accent);
+  background-color: var(--vl-accent-soft);
+}
+
+/* 居中统一搜索胶囊 */
+.vl-search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1 1 auto;
+}
+
+.vl-search-icon {
+  position: absolute;
+  left: 11px;
+  display: inline-flex;
+  color: var(--text-faint);
+  pointer-events: none;
+}
+
+.vl-search-icon svg,
+.vl-search-clear svg {
+  width: 14px;
+  height: 14px;
+}
+
+.vl-search-input {
+  width: 100%;
+  height: 30px;
+  padding: 0 28px 0 32px !important;
+  border-radius: 8px;
+  border: 1px solid var(--vl-hairline) !important;
+  background-color: var(--vl-bg) !important;
+  color: var(--text-normal);
+  font-size: 13px;
+  box-shadow: none !important;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.vl-search-input:focus {
+  border-color: var(--interactive-accent) !important;
+  box-shadow: 0 0 0 2px var(--vl-accent-soft) !important;
+}
+
+.vl-search-clear {
+  position: absolute;
+  right: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  box-shadow: none !important;
+}
+
+.vl-search-clear:hover {
+  background-color: var(--vl-surface-pill);
+  color: var(--text-normal);
+}
+
+/* 筛选 Popover 入口与浮层 */
+.vl-filter-anchor {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.vl-filter-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--vl-hairline);
+  border-radius: 8px;
+  background-color: var(--vl-bg);
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  box-shadow: none !important;
+  transition: all 0.12s ease;
+}
+
+.vl-filter-trigger:hover,
+.vl-filter-trigger.is-open {
+  border-color: var(--vl-hairline-hover);
+  color: var(--text-normal);
+}
+
+.vl-filter-trigger.has-active {
+  border-color: var(--vl-accent-ring);
+  background-color: var(--vl-accent-soft);
+  color: var(--interactive-accent);
+}
+
+.vl-filter-count-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background-color: var(--interactive-accent);
+  color: var(--text-on-accent);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.vl-filter-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 300px;
+  padding: 14px;
+  border-radius: 12px;
+  background-color: var(--vl-surface-popover);
+  border: 1px solid var(--vl-hairline-hover);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.42), var(--vl-top-shine);
+  backdrop-filter: blur(14px);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  z-index: 100;
+}
+
+.vl-pop-section {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.vl-pop-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-faint);
+  letter-spacing: 0.02em;
+}
+
+.vl-pop-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.vl-view-root .vl-pop-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 7px;
+  border: 1px solid var(--vl-hairline);
+  background-color: var(--vl-bg);
+  color: var(--text-muted);
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+
+.vl-pop-chip:hover {
+  color: var(--text-normal);
+  border-color: var(--vl-hairline-hover);
+}
+
+.vl-pop-chip.is-active {
+  background-color: var(--vl-accent-soft);
+  border-color: var(--vl-accent-ring);
+  color: var(--interactive-accent);
+  font-weight: 500;
+}
+
+.vl-pop-select {
+  width: 100%;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid var(--vl-hairline);
+  background-color: var(--vl-bg);
+  color: var(--text-normal);
+  font-size: 12.5px;
+}
+
+.vl-pop-prop-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.vl-pop-seg {
+  width: 100%;
+}
+
+.vl-pop-seg .vl-seg-btn {
+  flex: 1 1 0;
+}
+
+.vl-pop-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 10px;
+  border-top: 1px solid var(--vl-hairline);
+}
+
+.vl-pop-link-btn {
+  padding: 2px 4px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+  cursor: pointer;
+  box-shadow: none !important;
+}
+
+.vl-pop-link-btn:hover {
+  color: var(--interactive-accent);
+}
+
+/* 右侧模式切换 + 大纲深度 + 新建 */
+.vl-segmented {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 8px;
+  background-color: var(--vl-bg);
+  border: 1px solid var(--vl-hairline);
+}
+
+.vl-view-root .vl-seg-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  padding: 0 9px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+
+.vl-view-root .vl-seg-btn:hover {
+  color: var(--text-normal);
+}
+
+.vl-view-root .vl-seg-btn.is-active {
+  background-color: var(--vl-accent-soft);
+  color: var(--interactive-accent);
+  font-weight: 600;
+}
+
+.vl-view-root select.vl-select {
+  height: 30px;
+  padding: 0 22px 0 9px;
+  border-radius: 8px;
+  border: 1px solid var(--vl-hairline);
+  background-color: var(--vl-bg);
+  color: var(--text-muted);
+  font-size: 12.5px;
+  box-shadow: none;
+}
+
+.vl-view-root select.vl-select:hover {
+  color: var(--text-normal);
+  border-color: var(--vl-hairline-hover);
+}
+
+.vl-new-note-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 11px;
+  border: none;
+  border-radius: 8px;
+  background-color: var(--vl-accent-soft);
+  color: var(--interactive-accent);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: none !important;
+  transition: background-color 0.12s ease;
+}
+
+.vl-new-note-btn:hover {
+  background-color: var(--vl-accent-soft-hover);
+}
+
+/* 顶部幽灵收藏条（方案 A：抽屉关闭时轻量露面） */
+.vl-pinned-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 0 6px;
+}
+
+.vl-pinned-strip-icon {
+  display: inline-flex;
+  color: var(--interactive-accent);
+  opacity: 0.85;
+}
+
+.vl-pinned-strip-icon svg {
+  width: 13px;
+  height: 13px;
+}
+
+.vl-pinned-dot {
+  color: var(--text-faint);
+  font-size: 12px;
+  opacity: 0.5;
+}
+
+.vl-pinned-ghost-link {
+  padding: 2px 4px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 13px;
+  cursor: pointer;
+  box-shadow: none !important;
+  transition: color 0.12s ease;
+}
+
+.vl-pinned-ghost-link:hover,
+.vl-pinned-ghost-link.is-active {
+  color: var(--interactive-accent);
+}
+
+/* 激活筛选条件胶囊条 */
+.vl-active-filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 2px 4px 0;
+}
+
+.vl-active-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 9px;
+  border: none;
+  border-radius: 999px;
+  background-color: var(--vl-accent-soft);
+  color: var(--interactive-accent);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  box-shadow: none !important;
+}
+
+.vl-active-chip:hover {
+  background-color: var(--vl-accent-soft-hover);
+}
+
+.vl-chip-x {
+  display: inline-flex;
+  opacity: 0.75;
+}
+
+.vl-chip-x svg {
+  width: 12px;
+  height: 12px;
+}
+
+.vl-clear-all-link {
+  padding: 0 4px;
+  border: none;
+  background: transparent;
+  color: var(--text-faint);
+  font-size: 12px;
+  cursor: pointer;
+  box-shadow: none !important;
+}
+
+.vl-clear-all-link:hover {
+  color: var(--text-normal);
+}
+
+/* ==========================================================================
+   主内容滚动区
+   ========================================================================== */
+
+.vl-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 10px 24px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+/* 顶部当前目录直属文件栏（浅槽底 + 等高紧凑文档小卡片，明确区别于子目录入口） */
+.vl-direct-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px 14px;
+  border-radius: 12px;
+  background-color: var(--vl-surface-rail);
+  border: 1px solid var(--vl-hairline);
+}
+
+.vl-direct-banner-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.vl-direct-banner-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  letter-spacing: 0.02em;
+}
+
+.vl-direct-banner-icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-faint);
+}
+
+.vl-direct-banner-icon svg {
+  width: 13px;
+  height: 13px;
+}
+
+.vl-direct-banner-count {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background-color: var(--vl-surface-pill);
+  color: var(--text-faint);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.vl-direct-banner-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 8px;
+}
+
+.vl-direct-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 7px 10px;
+  border: 1px solid var(--vl-hairline);
+  border-radius: 8px;
+  background-color: var(--vl-surface-card);
+  color: color-mix(in srgb, var(--text-normal) 88%, var(--text-muted));
+  font-size: 13.5px;
+  cursor: pointer;
+  box-shadow: none !important;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.vl-direct-item:hover {
+  background-color: var(--vl-surface-card-hover);
+  border-color: var(--vl-hairline-hover);
+  color: var(--text-normal);
+}
+
+.vl-direct-item.is-entry {
+  border-color: var(--vl-accent-ring);
+  background-color: var(--vl-accent-soft);
+  color: var(--interactive-accent);
+  font-weight: 600;
+}
+
+.vl-direct-item.is-entry:hover {
+  background-color: var(--vl-accent-soft-hover);
+}
+
+.vl-direct-item-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vl-direct-banner-meta {
+  padding: 2px 6px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-faint);
+  font-size: 12px;
+  flex-shrink: 0;
+  cursor: pointer;
+  box-shadow: none !important;
+  transition: color 0.12s ease, background-color 0.12s ease;
+}
+
+.vl-direct-banner-meta:hover {
+  color: var(--interactive-accent);
+  background-color: var(--vl-accent-soft);
+}
+
+/* ==========================================================================
+   瀑布流多列布局（方案 C 核心：消除高低卡片黑洞留白）
+   ========================================================================== */
+
+.vl-masonry {
+  display: flex;
+  align-items: flex-start;
+  gap: 18px;
+  width: 100%;
+}
+
+.vl-masonry.vl-density-compact {
+  gap: 14px;
+}
+
+.vl-masonry-col {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.vl-masonry.vl-density-compact .vl-masonry-col {
+  gap: 14px;
+}
+
+/* ==========================================================================
+   去边框精致卡片容器（方案 A + C 表面层级）
+   ========================================================================== */
+
+.vl-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 18px 18px 16px;
+  border-radius: 14px;
+  background-color: var(--vl-surface-card);
+  border: 1px solid var(--vl-hairline);
+  box-shadow: var(--vl-top-shine);
+  transition: background-color 0.16s ease, border-color 0.16s ease,
+    box-shadow 0.16s ease, transform 0.16s ease;
+}
+
+.vl-card:hover {
+  background-color: var(--vl-surface-card-hover);
+  border-color: var(--vl-hairline-hover);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.22), var(--vl-top-shine);
+}
+
+/* 收藏目录卡片：顶部柔和青色高亮微光边 */
+.vl-folder-card.is-pinned-card {
+  box-shadow: inset 0 2px 0 var(--interactive-accent), var(--vl-top-shine);
+}
+
+.vl-density-compact .vl-card {
+  padding: 14px 14px 12px;
+}
+
+/* --- 目录卡片（收纳盒心智：独立抬升头区 + 文件夹图标 + 分隔正文） --- */
+.vl-folder-card {
+  padding: 0;
+  overflow: hidden;
+}
+
+.vl-density-compact .vl-folder-card {
+  padding: 0;
+}
+
+.vl-folder-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 13px 16px 12px;
+  background-color: color-mix(in srgb, var(--vl-surface-well) 62%, var(--vl-surface-card));
+  border-bottom: 1px solid var(--vl-hairline);
+}
+
+.vl-density-compact .vl-folder-head {
+  padding: 10px 14px 9px;
+}
+
+.vl-folder-title-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 auto;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-normal);
+  text-align: left;
+  cursor: pointer;
+  box-shadow: none !important;
+}
+
+.vl-folder-head-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--interactive-accent);
+  opacity: 0.9;
+}
+
+.vl-folder-head-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.vl-folder-title {
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: var(--text-normal);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: color 0.12s ease;
+}
+
+.vl-folder-title-btn:hover .vl-folder-title {
+  color: var(--interactive-accent);
+}
+
+.vl-folder-count {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background-color: var(--vl-surface-pill);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.vl-card-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.vl-mini-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-faint);
+  opacity: 0;
+  cursor: pointer;
+  box-shadow: none !important;
+  transition: opacity 0.12s ease, background-color 0.12s ease, color 0.12s ease;
+}
+
+.vl-card:hover .vl-mini-icon-btn,
+.vl-mini-icon-btn.is-pinned {
+  opacity: 1;
+}
+
+.vl-mini-icon-btn:hover {
+  background-color: var(--vl-surface-pill);
+  color: var(--text-normal);
+}
+
+.vl-card-pin-btn.is-pinned {
+  color: var(--interactive-accent);
+}
+
+.vl-mini-icon-btn svg {
+  width: 13px;
+  height: 13px;
+}
+
+.vl-folder-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px 14px;
+}
+
+.vl-density-compact .vl-folder-body {
+  padding: 10px 12px 12px;
+}
+
+.vl-file-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+/* 方案 A 展开暗槽包裹 */
+.vl-file-block {
+  border-radius: 9px;
+  transition: background-color 0.14s ease;
+}
+
+.vl-file-block.is-expanded-well {
+  background-color: var(--vl-surface-well);
+  padding: 6px 8px 8px;
+  margin: 4px -4px;
+}
+
+.vl-file-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 32px;
+  padding: 2px 8px;
+  margin: 0 -8px;
+  border-radius: 8px;
+  transition: background-color 0.12s ease;
+}
+
+.vl-file-block.is-expanded-well .vl-file-row {
+  margin: 0;
+  padding: 2px 4px;
+}
+
+.vl-file-row:hover {
+  background-color: var(--vl-surface-pill);
+}
+
+/* 方案 C 入口页青色柔和底条高亮 */
+.vl-file-row.is-entry-highlight {
+  background-color: var(--vl-accent-soft);
+  margin-bottom: 4px;
+}
+
+.vl-file-row.is-entry-highlight:hover {
+  background-color: var(--vl-accent-soft-hover);
+}
+
+.vl-file-row.is-entry-highlight .vl-file-name {
+  color: var(--interactive-accent);
+  font-weight: 600;
+}
+
+.vl-file-link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex: 1 1 auto;
+  padding: 2px 0;
+  border: none;
+  background: transparent;
+  color: color-mix(in srgb, var(--text-normal) 78%, var(--text-muted));
+  font-size: 13.5px;
+  font-weight: 400;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: none !important;
+  transition: color 0.12s ease;
+}
+
+.vl-file-row:hover .vl-file-link-btn {
+  color: var(--text-normal);
+}
+
+.vl-file-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vl-file-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+
+.vl-file-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.vl-icon-entry {
+  color: var(--interactive-accent);
+}
+
+.vl-icon-canvas {
+  color: var(--color-purple, #a78bfa);
+}
+
+.vl-icon-sheet {
+  color: var(--color-green, #2dd4bf);
+}
+
+.vl-icon-pdf {
+  color: var(--color-red, #f87171);
+}
+
+.vl-file-row-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+/* 方案 A 无边框柔和色字类型标识 */
+.vl-type-text {
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  opacity: 0.9;
+}
+
+.vl-type-canvas {
+  color: var(--color-orange, #e5b567);
+}
+
+.vl-type-sheet {
+  color: var(--color-green, #2dd4bf);
+}
+
+.vl-type-pdf {
+  color: var(--text-faint);
+}
+
+.vl-type-other {
+  color: var(--text-faint);
+}
+
+/* 轻量微色标（用于直达横幅与笔记卡片头） */
+.vl-soft-tag {
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.vl-soft-tag-entry {
+  background-color: var(--vl-accent-soft);
+  color: var(--interactive-accent);
+}
+
+.vl-soft-tag-canvas {
+  background-color: color-mix(in srgb, var(--color-orange, #e5b567) 14%, transparent);
+  color: var(--color-orange, #e5b567);
+}
+
+.vl-soft-tag-sheet {
+  background-color: color-mix(in srgb, var(--color-green, #2dd4bf) 14%, transparent);
+  color: var(--color-green, #2dd4bf);
+}
+
+.vl-soft-tag-pdf {
+  background-color: var(--vl-surface-pill);
+  color: var(--text-muted);
+}
+
+/* 悬停出现的“大纲”微按钮（无框线噪声） */
+.vl-inline-outline-trigger {
+  padding: 2px 6px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--interactive-accent);
+  font-size: 11.5px;
+  font-weight: 500;
+  opacity: 0;
+  cursor: pointer;
+  box-shadow: none !important;
+  transition: opacity 0.12s ease, background-color 0.12s ease;
+}
+
+.vl-file-row:hover .vl-inline-outline-trigger,
+.vl-inline-outline-trigger.is-open {
+  opacity: 0.9;
+}
+
+.vl-inline-outline-trigger:hover {
+  opacity: 1;
+  background-color: var(--vl-accent-soft);
+}
+
+/* 方案 A 卡片内嵌青色导轨大纲 */
+.vl-inline-outline {
+  margin: 6px 0 2px 6px;
+  padding-left: 12px;
+  border-left: 2px solid var(--interactive-accent);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.vl-inline-heading {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 3px 6px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--vl-heading-mint);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: none !important;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.vl-inline-heading:hover {
+  background-color: var(--vl-surface-pill);
+  color: var(--text-normal);
+}
+
+.vl-inline-heading.vl-h-level-2 {
+  padding-left: 14px;
+  color: var(--text-muted);
+}
+
+.vl-inline-heading.vl-h-level-3 {
+  padding-left: 24px;
+  font-size: 12.5px;
+  color: var(--text-faint);
+}
+
+.vl-heading-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vl-outline-more-hint {
+  padding: 3px 6px;
+  font-size: 11.5px;
+  color: var(--text-faint);
+}
+
+/* 展开其余项（无虚线框，极简幽灵按钮） */
+.vl-more-link-btn {
+  align-self: flex-start;
+  margin-top: 6px;
+  padding: 3px 6px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-faint);
+  font-size: 12px;
+  cursor: pointer;
+  box-shadow: none !important;
+  transition: color 0.12s ease, background-color 0.12s ease;
+}
+
+.vl-more-link-btn:hover {
+  color: var(--interactive-accent);
+  background-color: var(--vl-accent-soft);
+}
+
+/* 目录卡片底部二级子目录钻入区（独立虚线分隔 + 目录图标 + 钻入箭头） */
+.vl-subfolder-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 14px 13px;
+  border-top: 1px dashed var(--vl-hairline);
+  background-color: color-mix(in srgb, var(--vl-surface-well) 42%, transparent);
+}
+
+.vl-density-compact .vl-subfolder-footer {
+  padding: 8px 12px 11px;
+}
+
+.vl-subfolder-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-faint);
+  letter-spacing: 0.02em;
+}
+
+.vl-subfolder-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.vl-ghost-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  height: 26px;
+  padding: 0 7px 0 9px;
+  border: 1px solid var(--vl-hairline-hover);
+  border-radius: 7px;
+  background-color: transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+  cursor: pointer;
+  box-shadow: none !important;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.vl-ghost-pill:hover {
+  border-color: var(--vl-accent-ring);
+  background-color: var(--vl-accent-soft);
+  color: var(--text-normal);
+}
+
+.vl-pill-folder-icon {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  color: color-mix(in srgb, var(--interactive-accent) 72%, var(--text-muted));
+}
+
+.vl-pill-folder-icon svg {
+  width: 12px;
+  height: 12px;
+}
+
+.vl-pill-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vl-pill-count {
+  color: var(--text-faint);
+  font-size: 11px;
+}
+
+.vl-pill-chevron {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  color: var(--text-faint);
+  transition: transform 0.12s ease, color 0.12s ease;
+}
+
+.vl-pill-chevron svg {
+  width: 12px;
+  height: 12px;
+}
+
+.vl-ghost-pill:hover .vl-pill-chevron {
+  transform: translateX(2px);
+  color: var(--interactive-accent);
+}
+
+/* 纯中转目录的二级预览（去框化、紧凑有序） */
+.vl-nested-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.vl-nested-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.vl-nested-head-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 3px 6px;
+  margin: 0 -6px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-normal);
+  font-size: 13.5px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: none !important;
+}
+
+.vl-nested-head-btn:hover {
+  background-color: var(--vl-surface-pill);
+  color: var(--interactive-accent);
+}
+
+.vl-nested-icon {
+  display: inline-flex;
+  color: var(--text-faint);
+}
+
+.vl-nested-icon svg {
+  width: 13px;
+  height: 13px;
+}
+
+.vl-nested-name {
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vl-nested-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-left: 19px;
+}
+
+.vl-nested-file-link {
+  max-width: 190px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 2px 7px;
+  border: none;
+  border-radius: 5px;
+  background-color: var(--vl-surface-well);
+  color: var(--text-muted);
+  font-size: 12px;
+  cursor: pointer;
+  box-shadow: none !important;
+}
+
+.vl-nested-file-link:hover {
+  color: var(--text-normal);
+  background-color: var(--vl-surface-pill);
+}
+
+/* ==========================================================================
+   笔记大纲模式（方案 B 右侧大纲卡片质感）
+   ========================================================================== */
+
+.vl-topic-hero {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 2px 2px;
+}
+
+.vl-topic-hero-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.vl-topic-hero-title {
+  margin: 0 !important;
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  color: var(--text-normal);
+  line-height: 1.25;
+}
+
+.vl-view-mode-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid var(--vl-accent-ring);
+  background-color: var(--vl-accent-soft);
+  color: var(--interactive-accent);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.vl-topic-hero-sub {
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--text-faint);
+}
+
+.vl-note-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.vl-note-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 2px 4px;
+}
+
+.vl-note-section-left {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.vl-section-title-btn,
+.vl-section-title-static {
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-normal);
+  font-size: 15px;
+  font-weight: 600;
+  box-shadow: none !important;
+}
+
+.vl-section-title-btn {
+  cursor: pointer;
+}
+
+.vl-section-title-btn:hover {
+  color: var(--interactive-accent);
+}
+
+.vl-section-add-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-faint);
+  cursor: pointer;
+  box-shadow: none !important;
+}
+
+.vl-section-add-btn:hover {
+  background-color: var(--vl-accent-soft);
+  color: var(--interactive-accent);
+}
+
+/* 笔记大纲卡片（左装订线文档纸心智，与顶部抬升头区的目录盒明确区隔） */
+.vl-note-card {
+  --vl-note-rail-color: color-mix(in srgb, var(--interactive-accent) 36%, var(--vl-hairline-hover));
+  padding: 16px 18px 16px 19px;
+  border-radius: 11px;
+  border-left: 3px solid var(--vl-note-rail-color);
+}
+
+.vl-note-card:hover {
+  border-left-color: var(--vl-note-rail-color);
+}
+
+.vl-density-compact .vl-note-card {
+  padding: 13px 14px 13px 15px;
+}
+
+.vl-note-card.is-entry-card {
+  --vl-note-rail-color: var(--interactive-accent);
+}
+
+.vl-note-card.vl-note-kind-canvas {
+  --vl-note-rail-color: var(--color-purple, #a78bfa);
+}
+
+.vl-note-card.vl-note-kind-sheet {
+  --vl-note-rail-color: var(--color-green, #2dd4bf);
+}
+
+.vl-note-card.vl-note-kind-pdf {
+  --vl-note-rail-color: var(--color-red, #f87171);
+}
+
+.vl-note-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.vl-note-title-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-normal);
+  text-align: left;
+  cursor: pointer;
+  box-shadow: none !important;
+}
+
+.vl-note-title-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+
+.vl-note-title-icon svg {
+  width: 15px;
+  height: 15px;
+}
+
+.vl-note-title {
+  display: block;
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: var(--text-normal);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: color 0.12s ease;
+}
+
+.vl-note-title-btn:hover .vl-note-title {
+  color: var(--interactive-accent);
+}
+
+/* 方案 B YAML 属性胶囊与 Tag 胶囊 */
+.vl-note-meta-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.vl-prop-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 6px;
+  background-color: var(--vl-surface-pill);
+  color: var(--text-muted);
+  font-size: 11.5px;
+  cursor: pointer;
+  box-shadow: none !important;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.vl-prop-pill:hover,
+.vl-prop-pill.is-selected {
+  background-color: var(--vl-accent-soft);
+  color: var(--interactive-accent);
+}
+
+.vl-prop-key {
+  opacity: 0.75;
+}
+
+.vl-prop-val {
+  font-weight: 500;
+}
+
+.vl-view-root .vl-tag-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 999px;
+  background-color: var(--vl-accent-soft);
+  color: var(--interactive-accent);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.vl-view-root .vl-tag-pill:hover,
+.vl-view-root .vl-tag-pill.is-selected {
+  background-color: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+
+.vl-tag-more {
+  font-size: 11px;
+  color: var(--text-faint);
+  align-self: center;
+}
+
+.vl-note-body {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--vl-hairline);
+}
+
+.vl-note-outline-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.vl-view-root .vl-note-heading {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  width: calc(100% + 12px);
+  padding: 4px 6px;
+  margin: 0 -6px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: color-mix(in srgb, var(--text-normal) 82%, var(--text-muted));
+  font-size: 13.5px;
+  line-height: 1.45;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.vl-note-heading:hover {
+  background-color: var(--vl-surface-pill);
+  color: var(--interactive-accent);
+}
+
+.vl-heading-bullet {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background-color: var(--interactive-accent);
+  flex-shrink: 0;
+}
+
+.vl-note-heading.vl-h-level-1 {
+  font-weight: 500;
+}
+
+.vl-note-heading.vl-h-level-2 {
+  padding-left: 18px;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.vl-note-heading.vl-h-level-2 .vl-heading-bullet {
+  width: 4px;
+  height: 4px;
+  background-color: var(--text-faint);
+}
+
+.vl-note-heading.vl-h-level-3 {
+  padding-left: 30px;
+  color: var(--text-faint);
+  font-size: 12.5px;
+}
+
+.vl-note-heading.vl-h-level-3 .vl-heading-bullet {
+  width: 3px;
+  height: 3px;
+  background-color: var(--text-faint);
+  opacity: 0.7;
+}
+
+.vl-muted-hint {
+  font-size: 12.5px;
+  color: var(--text-faint);
+  padding: 2px 0;
+}
+
+/* 搜索命中高亮 */
+.vl-match-highlight {
+  background-color: color-mix(in srgb, var(--interactive-accent) 26%, transparent) !important;
+  color: var(--text-normal) !important;
+  border-radius: 4px;
+}
+
+/* 空状态 */
+.vl-empty-state {
+  margin: 64px auto;
+  max-width: 360px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.vl-empty-icon svg {
+  width: 34px;
+  height: 34px;
+  color: var(--text-faint);
+  opacity: 0.7;
+}
+
+.vl-empty-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-normal);
+}
+
+.vl-empty-desc {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+/* 极简底部状态条 */
+.vl-footer {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 24px;
+  border-top: 1px solid var(--vl-hairline);
+  background-color: var(--vl-bg);
+  font-size: 11.5px;
+  color: var(--text-faint);
+}
+
+.vl-footer-hint {
+  opacity: 0.75;
+}
+
+/* 新建笔记弹窗微调 */
+.vl-modal-folder-hint {
+  margin: -4px 0 14px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.vl-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+/* ==========================================================================
+   Vault-Lens 联动目录标签 + 设置冲突提示
+   ========================================================================== */
+
+.vl-view-root .vl-synced-folder-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px;
+  color: var(--text-normal);
+  font-size: 14px;
+  font-weight: 600;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vl-settings-warning {
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--color-orange, #fb923c) 45%, transparent);
+  background-color: color-mix(in srgb, var(--color-orange, #fb923c) 12%, transparent);
+  color: var(--text-normal);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* ==========================================================================
+   内置文件树聚焦模块（Folder Focus Explorer — .vl-ffe-* 独立命名空间）
+   ========================================================================== */
+
+.vl-ffe-breadcrumb-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 2px 10px 6px 10px;
+  margin: 0 0 4px 0;
+  border-bottom: 1px solid var(--background-modifier-border);
+  box-sizing: border-box;
+}
+
+.vl-ffe-controls-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 24px;
+}
+
+.vl-ffe-nav-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.vl-ffe-breadcrumb-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.vl-ffe-count-text {
+  font-size: 11px;
+  color: var(--text-faint);
+  user-select: none;
+  margin-right: 2px;
+}
+
+.vl-ffe-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: var(--radius-s, 4px);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.vl-ffe-icon-btn:hover:not(.is-disabled) {
+  background-color: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+.vl-ffe-open-map-btn:hover {
+  color: var(--interactive-accent) !important;
+}
+
+.vl-ffe-icon-btn.is-disabled {
+  opacity: 0.3;
+  cursor: default;
+  pointer-events: none;
+}
+
+.vl-ffe-icon-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+.vl-ffe-breadcrumb-trail {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  white-space: nowrap;
+  gap: 2px;
+  padding: 3px 0 4px 0;
+  font-size: 13.5px;
+  line-height: 1.4;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb-bg, rgba(128, 128, 128, 0.35)) transparent;
+}
+
+.vl-ffe-breadcrumb-trail::-webkit-scrollbar {
+  height: 3px;
+}
+
+.vl-ffe-breadcrumb-trail::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.vl-ffe-breadcrumb-trail::-webkit-scrollbar-thumb {
+  background-color: var(--scrollbar-thumb-bg, rgba(128, 128, 128, 0.35));
+  border-radius: 999px;
+}
+
+.vl-ffe-breadcrumb-sep {
+  color: var(--text-faint);
+  font-size: 13px;
+  user-select: none;
+  padding: 0 3px;
+  flex-shrink: 0;
+}
+
+.vl-ffe-breadcrumb-segment {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 4px;
+  border-radius: var(--radius-s, 4px);
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  color: var(--text-muted);
+  font-size: 13.5px;
+  font-weight: 400;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: color 0.12s ease, background-color 0.12s ease;
+}
+
+.vl-ffe-breadcrumb-segment:hover:not(.is-current) {
+  color: var(--text-normal);
+  background-color: var(--background-modifier-hover);
+}
+
+.vl-ffe-breadcrumb-segment.is-current {
+  color: var(--text-normal);
+  font-weight: 500;
+  cursor: default;
+}
+
+.vl-ffe-home-icon {
+  display: inline-flex;
+  align-items: center;
+}
+
+.vl-ffe-home-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* 折叠态最深可见父目录高亮 */
+.nav-folder-title.vl-ffe-active-ancestor-highlight,
+.tree-item-self.vl-ffe-active-ancestor-highlight {
+  color: var(--text-accent) !important;
+  font-weight: 600;
+  background-color: rgba(var(--interactive-accent-rgb, 124, 92, 255), 0.13) !important;
+  border-radius: var(--radius-s, 4px);
+  position: relative;
+}
+
+.nav-folder-title.vl-ffe-active-ancestor-highlight::after,
+.tree-item-self.vl-ffe-active-ancestor-highlight::after {
+  content: "";
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: var(--interactive-accent);
+  pointer-events: none;
+}
+
+.nav-folder-title.vl-ffe-active-ancestor-highlight .nav-folder-collapse-indicator,
+.tree-item-self.vl-ffe-active-ancestor-highlight .collapse-icon {
+  color: var(--text-accent);
+}
+
+/* 聚焦模式下原生文件树精确隐藏与去缩进 */
+.workspace-leaf-content.vl-ffe-focus-active .vl-ffe-item-hidden {
+  display: none !important;
+}
+
+.workspace-leaf-content.vl-ffe-focus-active .vl-ffe-item-ancestor > .nav-folder-title,
+.workspace-leaf-content.vl-ffe-focus-active .vl-ffe-item-ancestor > .tree-item-self {
+  display: none !important;
+}
+
+.workspace-leaf-content.vl-ffe-focus-active .vl-ffe-item-ancestor > .nav-folder-children,
+.workspace-leaf-content.vl-ffe-focus-active .vl-ffe-item-ancestor > .tree-item-children {
+  padding-left: 0 !important;
+  margin-left: 0 !important;
+  border-left: none !important;
+  border-inline-start: none !important;
+}
+
+.workspace-leaf-content.vl-ffe-focus-active.vl-ffe-hide-focused-header .vl-ffe-item-focused > .nav-folder-title,
+.workspace-leaf-content.vl-ffe-focus-active.vl-ffe-hide-focused-header .vl-ffe-item-focused > .tree-item-self {
+  display: none !important;
+}
+
+.workspace-leaf-content.vl-ffe-focus-active.vl-ffe-hide-focused-header .vl-ffe-item-focused > .nav-folder-children,
+.workspace-leaf-content.vl-ffe-focus-active.vl-ffe-hide-focused-header .vl-ffe-item-focused > .tree-item-children {
+  padding-left: 0 !important;
+  margin-left: 0 !important;
+  border-left: none !important;
+  border-inline-start: none !important;
+}
+
+.workspace-leaf-content.vl-ffe-focus-active:not(.vl-ffe-hide-focused-header) .vl-ffe-item-focused > .nav-folder-title,
+.workspace-leaf-content.vl-ffe-focus-active:not(.vl-ffe-hide-focused-header) .vl-ffe-item-focused > .tree-item-self {
+  font-weight: 600;
+  color: var(--text-accent);
+}

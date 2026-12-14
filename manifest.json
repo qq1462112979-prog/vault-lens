@@ -1,0 +1,10 @@
+{
+  "id": "vault-lens",
+  "name": "Vault-Lens",
+  "version": "0.1.0",
+  "minAppVersion": "1.5.0",
+  "description": "面向全库与专题目录的自适应层级卡片内容地图：支持面包屑钻取、目录/笔记大纲双态鸟瞰、混合工程文件识别与拼音实时筛选。",
+  "author": "CustomTools",
+  "isDesktopOnly": false
+}
+
