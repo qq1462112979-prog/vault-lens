@@ -46,6 +46,7 @@ export interface FolderFocusHostCallbacks {
   getSettings: () => FolderFocusSettings;
   isMouseSideButtonEnabled: () => boolean;
   onOpenContentMap: (folderPath: string) => void;
+  onRequestCreateFolder?: (folderPath: string) => void;
 }
 
 /**
@@ -403,6 +404,29 @@ export class FolderFocusController {
       }
     };
 
+    const onContextMenu = (evt: MouseEvent) => {
+      if (!this.active || !this.currentFocusPath) return;
+      const target = evt.target as HTMLElement | null;
+      if (!target || !target.closest(".nav-files-container")) return;
+      if (
+        target.closest(
+          ".nav-file-title, .nav-folder-title, .vl-ffe-breadcrumb-bar"
+        )
+      ) {
+        return;
+      }
+
+      const focusedFolder = this.app.vault.getAbstractFileByPath(
+        this.currentFocusPath
+      );
+      if (!(focusedFolder instanceof TFolder)) return;
+
+      evt.preventDefault();
+      evt.stopImmediatePropagation();
+
+      this.showFocusedBlankContextMenu(evt, focusedFolder);
+    };
+
     const unbindMouseBack = bindMouseBackGoUp(container, {
       isEnabled: () => this.active && this.host.isMouseSideButtonEnabled(),
       onGoUp: () => this.goUp(),
@@ -410,11 +434,130 @@ export class FolderFocusController {
 
     container.addEventListener("dblclick", onDblClick);
     container.addEventListener("keydown", onKeyDown);
+    container.addEventListener("contextmenu", onContextMenu, true);
     this.domCleanups.push(() => {
       unbindMouseBack();
       container.removeEventListener("dblclick", onDblClick);
       container.removeEventListener("keydown", onKeyDown);
+      container.removeEventListener("contextmenu", onContextMenu, true);
     });
+  }
+
+  /**
+   * 钻入聚焦状态下，拦截文件树空白区域右键菜单，将新建文件/文件夹与所有插件扩展项
+   * （通过 file-menu 事件）统一归属到当前聚焦目录，而非回退到库根目录。
+   */
+  private showFocusedBlankContextMenu(
+    evt: MouseEvent,
+    focusedFolder: TFolder
+  ): void {
+    const menu = new Menu();
+
+    menu.addItem((item) => {
+      item
+        .setTitle("新建笔记")
+        .setIcon("file-plus-2")
+        .onClick(() => {
+          void this.createUntitledFileInFolder(focusedFolder, "未命名", "md", "");
+        });
+    });
+
+    menu.addItem((item) => {
+      item
+        .setTitle("新建文件夹")
+        .setIcon("folder-plus")
+        .onClick(() => {
+          if (this.host.onRequestCreateFolder) {
+            this.host.onRequestCreateFolder(focusedFolder.path);
+          } else {
+            void this.createUntitledFolderInFolder(focusedFolder, "未命名文件夹");
+          }
+        });
+    });
+
+    menu.addItem((item) => {
+      item
+        .setTitle("新建画布")
+        .setIcon("layout-dashboard")
+        .onClick(() => {
+          void this.createUntitledFileInFolder(
+            focusedFolder,
+            "未命名",
+            "canvas",
+            JSON.stringify({ nodes: [], edges: [] })
+          );
+        });
+    });
+
+    menu.addSeparator();
+
+    menu.addItem((item) => {
+      item
+        .setTitle("在系统资源管理器中显示")
+        .setIcon("external-link")
+        .onClick(() => {
+          const extendedApp = this.app as unknown as {
+            showInFolder?: (filePath: string) => void;
+          };
+          if (typeof extendedApp.showInFolder === "function") {
+            extendedApp.showInFolder(focusedFolder.path);
+          }
+        });
+    });
+
+    menu.addSeparator();
+
+    // 主动触发 Obsidian 标准 file-menu 钩子，让第三方插件（表格、白板等）自动面向当前聚焦目录挂载菜单项
+    this.app.workspace.trigger(
+      "file-menu",
+      menu,
+      focusedFolder,
+      "file-explorer-context-menu"
+    );
+
+    menu.showAtMouseEvent(evt);
+  }
+
+  private async createUntitledFileInFolder(
+    folder: TFolder,
+    baseName: string,
+    ext: string,
+    content: string
+  ): Promise<void> {
+    try {
+      let candidate = `${folder.path}/${baseName}.${ext}`;
+      let idx = 1;
+      while (this.app.vault.getAbstractFileByPath(candidate)) {
+        candidate = `${folder.path}/${baseName} ${idx}.${ext}`;
+        idx++;
+      }
+      const created = await this.app.vault.create(candidate, content);
+      const leaf = this.app.workspace.getLeaf(false);
+      await leaf.openFile(created);
+      this.scheduleRefresh(80);
+    } catch (err) {
+      console.error("[vault-lens] 在聚焦目录新建文件失败:", err);
+      new Notice("新建文件失败，请检查目录权限");
+    }
+  }
+
+  private async createUntitledFolderInFolder(
+    folder: TFolder,
+    baseName: string
+  ): Promise<void> {
+    try {
+      let candidate = `${folder.path}/${baseName}`;
+      let idx = 1;
+      while (this.app.vault.getAbstractFileByPath(candidate)) {
+        candidate = `${folder.path}/${baseName} ${idx}`;
+        idx++;
+      }
+      await this.app.vault.createFolder(candidate);
+      this.scheduleRefresh(80);
+    } catch (err) {
+      console.error("[vault-lens] 在聚焦目录新建文件夹失败:", err);
+      new Notice("新建文件夹失败，请检查目录权限");
+    }
   }
 
   public navigateTo(

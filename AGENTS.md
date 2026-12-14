@@ -7,7 +7,7 @@
 ## 1. 项目定位与核心红线
 
 1. **纯视图只读原则**
-   - 本插件是知识库浏览与导航视图，除用户主动通过 `NewNoteModal` 创建新笔记外，**严禁修改任何现有 `.md` 文件正文或 Frontmatter**。
+   - 本插件是知识库浏览与导航视图，除用户通过 `NewNoteModal` / `NewFolderModal` / `ConfirmDeleteModal`（仅限 `app.fileManager.trashFile()` 移入回收站，严禁调用 `vault.delete()` 永久删盘）主动触发显式文件管理操作外，**严禁修改任何现有 `.md` 文件正文或 Frontmatter**。
    - 严禁在构建脚本或运行时修改目标库内的 `community-plugins.json` 或覆盖用户的 `data.json`。
 2. **原生 TypeScript + Obsidian API，零前端框架**
    - 不引入 React、Vue、Svelte 或 Tailwind；全部 DOM 通过 Obsidian 原生 helper（`createDiv` / `createSpan` / `setIcon`）与模块内渲染器构建，保持打包轻量化与可预测性。

@@ -1,6 +1,7 @@
 import { setIcon } from "obsidian";
 import type {
   CardDensity,
+  FilterMatchMode,
   OutlineDepth,
   PropertyOptionGroup,
   SupportedFileKind,
@@ -17,13 +18,17 @@ export interface ToolbarCallbacks {
   onTogglePinCurrent: () => void;
   onViewModeChange: (mode: ViewMode) => void;
   onOutlineDepthChange: (depth: OutlineDepth) => void;
+  onMindMapDepthChange: (depth: OutlineDepth) => void;
   onDensityChange: (density: CardDensity) => void;
   onQueryChange: (query: string) => void;
   onToggleFileKind: (kind: SupportedFileKind) => void;
   onTagChange: (tag: string) => void;
   onPropertyFilterChange: (key: string, value: string) => void;
+  onFilterMatchModeChange: (mode: FilterMatchMode) => void;
   onResetFilters: () => void;
   onCreateNewNote: () => void;
+  onCreateNewFolder: () => void;
+  onToggleCollapseAll: () => void;
   onRefresh: () => void;
 }
 
@@ -40,11 +45,13 @@ export class ToolbarController {
   private popoverEl: HTMLElement;
   private modeGroupEl: HTMLElement;
   private depthSelectEl: HTMLSelectElement;
+  private collapseAllBtnEl: HTMLDivElement;
   private activeChipsEl: HTMLElement;
   private pinnedBarEl: HTMLElement;
 
   private isComposing = false;
   private popoverOpen = false;
+  private depthSelectMode: "outline" | "mindmap" = "outline";
   private boundOutsideClick: (e: MouseEvent) => void;
 
   constructor(containerEl: HTMLElement, callbacks: ToolbarCallbacks) {
@@ -78,7 +85,7 @@ export class ToolbarController {
     this.searchInputEl = searchWrap.createEl("input", {
       cls: "vl-search-input",
       type: "text",
-      attr: { placeholder: "搜目录、笔记、标题或拼音首字母..." },
+      attr: { placeholder: "搜目录、笔记、标题或拼音首字母… ( / )" },
     });
 
     this.searchClearBtnEl = createClickable(
@@ -139,13 +146,43 @@ export class ToolbarController {
       });
     }
     this.depthSelectEl.addEventListener("change", () => {
-      this.callbacks.onOutlineDepthChange(
-        Number(this.depthSelectEl.value) as OutlineDepth
-      );
+      const nextDepth = Number(this.depthSelectEl.value) as OutlineDepth;
+      if (this.depthSelectMode === "mindmap") {
+        this.callbacks.onMindMapDepthChange(nextDepth);
+      } else {
+        this.callbacks.onOutlineDepthChange(nextDepth);
+      }
     });
 
+    // 右侧动作收拢组：一键折叠/收起 + 新建文件夹 + 新建笔记
+    const actionCluster = rightGroup.createDiv({
+      cls: "vl-cmd-action-cluster",
+    });
+
+    this.collapseAllBtnEl = createClickable(
+      actionCluster,
+      {
+        cls: "vl-cluster-icon-btn vl-collapse-all-btn",
+        ariaLabel: "一键折叠当前卡片",
+        title: "一键折叠当前卡片",
+      },
+      () => this.callbacks.onToggleCollapseAll()
+    );
+    setIcon(this.collapseAllBtnEl, "chevrons-down-up");
+
+    const newFolderBtn = createClickable(
+      actionCluster,
+      {
+        cls: "vl-cluster-icon-btn",
+        ariaLabel: "在当前目录新建文件夹",
+        title: "在当前目录新建文件夹",
+      },
+      () => this.callbacks.onCreateNewFolder()
+    );
+    setIcon(newFolderBtn, "folder-plus");
+
     const newNoteBtn = createClickable(
-      rightGroup,
+      actionCluster,
       { cls: "vl-new-note-btn", title: "在当前目录新建笔记" },
       () => this.callbacks.onCreateNewNote()
     );
@@ -169,11 +206,6 @@ export class ToolbarController {
       if (this.isComposing) return;
       this.handleSearchInput();
     });
-    this.searchInputEl.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && this.searchInputEl.value) {
-        this.clearSearch();
-      }
-    });
 
     this.boundOutsideClick = (e: MouseEvent) => {
       if (!this.popoverOpen) return;
@@ -188,6 +220,22 @@ export class ToolbarController {
     document.removeEventListener("click", this.boundOutsideClick);
   }
 
+  public isPopoverOpen(): boolean {
+    return this.popoverOpen;
+  }
+
+  public closePopover(): void {
+    this.setPopoverOpen(false);
+  }
+
+  public isSearchFocused(): boolean {
+    return document.activeElement === this.searchInputEl;
+  }
+
+  public blurSearch(): void {
+    this.searchInputEl.blur();
+  }
+
   private setPopoverOpen(open: boolean): void {
     this.popoverOpen = open;
     this.popoverEl.toggleClass("vl-hidden", !open);
@@ -200,11 +248,13 @@ export class ToolbarController {
     this.callbacks.onQueryChange(val);
   }
 
-  public clearSearch(): void {
+  public clearSearch(keepFocus = true): void {
     this.searchInputEl.value = "";
     this.searchClearBtnEl.addClass("vl-hidden");
     this.callbacks.onQueryChange("");
-    this.searchInputEl.focus();
+    if (keepFocus) {
+      this.searchInputEl.focus();
+    }
   }
 
   public focusSearch(): void {
@@ -212,13 +262,33 @@ export class ToolbarController {
     this.searchInputEl.select();
   }
 
+  public updateCollapseAllState(hasCards: boolean, allCollapsed: boolean): void {
+    this.collapseAllBtnEl.toggleClass("is-disabled", !hasCards);
+    this.collapseAllBtnEl.toggleClass("is-active", hasCards && allCollapsed);
+    const label = !hasCards
+      ? "当前无可折叠卡片"
+      : allCollapsed
+        ? "一键展开当前全部卡片"
+        : "一键折叠当前全部卡片";
+    this.collapseAllBtnEl.setAttr("title", label);
+    this.collapseAllBtnEl.setAttr("aria-label", label);
+    this.collapseAllBtnEl.setAttr("aria-disabled", hasCards ? "false" : "true");
+    setIcon(
+      this.collapseAllBtnEl,
+      allCollapsed ? "chevrons-up-down" : "chevrons-down-up"
+    );
+  }
+
   public update(params: {
     breadcrumbs: Array<{ name: string; path: string }>;
     state: VaultLensViewState;
-    effectiveMode: "folder-cards" | "note-outline";
+    effectiveMode: "folder-cards" | "note-outline" | "mindmap";
     syncedWithExplorer: boolean;
     availableTags: TagCountItem[];
     availableProperties: PropertyOptionGroup[];
+    hasSearchQuery: boolean;
+    matchedFileCount: number;
+    totalFileCount: number;
   }): void {
     const {
       breadcrumbs,
@@ -227,6 +297,9 @@ export class ToolbarController {
       syncedWithExplorer,
       availableTags,
       availableProperties,
+      hasSearchQuery,
+      matchedFileCount,
+      totalFileCount,
     } = params;
 
     this.drawerBtnEl.toggleClass("vl-hidden", syncedWithExplorer);
@@ -236,7 +309,7 @@ export class ToolbarController {
     );
     this.renderBreadcrumbs(breadcrumbs, state, syncedWithExplorer);
     this.renderModeButtons(state.viewMode, effectiveMode);
-    this.depthSelectEl.value = String(state.outlineDepth);
+    this.syncDepthSelect(effectiveMode, state);
 
     const activeFilterCount = this.countActiveFilters(state);
     this.filterTriggerBtnEl.toggleClass("has-active", activeFilterCount > 0);
@@ -244,7 +317,12 @@ export class ToolbarController {
     this.filterBadgeEl.setText(String(activeFilterCount));
 
     this.renderFilterPopover(state, availableTags, availableProperties);
-    this.renderActiveChips(state);
+    this.renderActiveChips(
+      state,
+      hasSearchQuery,
+      matchedFileCount,
+      totalFileCount
+    );
     this.renderPinnedStrip(state);
   }
 
@@ -314,19 +392,73 @@ export class ToolbarController {
     }
   }
 
+  private syncDepthSelect(
+    effectiveMode: "folder-cards" | "note-outline" | "mindmap",
+    state: VaultLensViewState
+  ): void {
+    const nextKind: "outline" | "mindmap" =
+      effectiveMode === "mindmap" ? "mindmap" : "outline";
+
+    if (this.depthSelectMode !== nextKind) {
+      this.depthSelectMode = nextKind;
+      this.depthSelectEl.empty();
+      const options: Array<{ value: OutlineDepth; label: string }> =
+        nextKind === "mindmap"
+          ? [
+              { value: 0, label: "仅文件" },
+              { value: 1, label: "含 H1" },
+              { value: 2, label: "含 H1-H2" },
+              { value: 3, label: "含 H1-H3" },
+            ]
+          : [
+              { value: 0, label: "大纲: 关" },
+              { value: 1, label: "H1" },
+              { value: 2, label: "H1-H2" },
+              { value: 3, label: "H1-H3" },
+            ];
+      for (const opt of options) {
+        this.depthSelectEl.createEl("option", {
+          value: String(opt.value),
+          text: opt.label,
+        });
+      }
+      this.depthSelectEl.setAttr(
+        "title",
+        nextKind === "mindmap"
+          ? "导图节点包含的笔记标题层级"
+          : "大纲展开深度"
+      );
+    }
+
+    this.depthSelectEl.value = String(
+      nextKind === "mindmap" ? state.mindmapHeadingDepth : state.outlineDepth
+    );
+  }
+
   private renderModeButtons(
     selectedMode: ViewMode,
-    effectiveMode: "folder-cards" | "note-outline"
+    effectiveMode: "folder-cards" | "note-outline" | "mindmap"
   ): void {
     this.modeGroupEl.empty();
+    const autoSubLabel =
+      effectiveMode === "folder-cards"
+        ? "目录"
+        : effectiveMode === "note-outline"
+          ? "大纲"
+          : "导图";
     const modes: Array<{ mode: ViewMode; label: string; title: string }> = [
       {
         mode: "auto",
         label: "自动",
-        title: `自动切换（当前：${effectiveMode === "folder-cards" ? "目录" : "大纲"}）`,
+        title: `自动切换（当前：${autoSubLabel}）`,
       },
       { mode: "folder-cards", label: "目录", title: "按子目录分卡片鸟瞰" },
       { mode: "note-outline", label: "大纲", title: "按笔记展开标题大纲卡片" },
+      {
+        mode: "mindmap",
+        label: "导图",
+        title: "在当前视图中直接以 MindMap Lens 导图模式浏览与联动跳转",
+      },
     ];
 
     for (const m of modes) {
@@ -433,7 +565,37 @@ export class ToolbarController {
       );
     });
 
-    // 4. 卡片布局密度
+    // 4. 筛选命中显示方式
+    const matchModeSec = this.popoverEl.createDiv({ cls: "vl-pop-section" });
+    matchModeSec.createDiv({ cls: "vl-pop-label", text: "筛选命中方式" });
+    const matchModeRow = matchModeSec.createDiv({
+      cls: "vl-segmented vl-pop-seg",
+    });
+    const matchModes: Array<{ val: FilterMatchMode; label: string; title: string }> = [
+      {
+        val: "hide",
+        label: "隐藏未命中",
+        title: "仅保留符合筛选条件的目录与文件",
+      },
+      {
+        val: "highlight",
+        label: "高亮命中",
+        title: "保留完整地图结构，高亮命中项并淡化其余节点",
+      },
+    ];
+    for (const m of matchModes) {
+      createClickable(
+        matchModeRow,
+        {
+          cls: `vl-seg-btn ${state.filterMatchMode === m.val ? "is-active" : ""}`,
+          text: m.label,
+          title: m.title,
+        },
+        () => this.callbacks.onFilterMatchModeChange(m.val)
+      );
+    }
+
+    // 5. 卡片布局密度
     const densitySec = this.popoverEl.createDiv({ cls: "vl-pop-section" });
     densitySec.createDiv({ cls: "vl-pop-label", text: "卡片列宽密度" });
     const densityRow = densitySec.createDiv({ cls: "vl-segmented vl-pop-seg" });
@@ -453,7 +615,7 @@ export class ToolbarController {
       );
     }
 
-    // 5. 底部操作条
+    // 6. 底部操作条
     const footEl = this.popoverEl.createDiv({ cls: "vl-pop-footer" });
     createClickable(
       footEl,
@@ -470,7 +632,12 @@ export class ToolbarController {
     );
   }
 
-  private renderActiveChips(state: VaultLensViewState): void {
+  private renderActiveChips(
+    state: VaultLensViewState,
+    hasSearchQuery: boolean,
+    matchedFileCount: number,
+    totalFileCount: number
+  ): void {
     this.activeChipsEl.empty();
     const chips: Array<{ label: string; onClear: () => void }> = [];
 
@@ -502,12 +669,47 @@ export class ToolbarController {
       });
     }
 
-    if (chips.length === 0) {
+    const hasMatchCriteria =
+      hasSearchQuery ||
+      state.selectedTag.trim().length > 0 ||
+      state.selectedPropertyKey.trim().length > 0;
+
+    if (chips.length === 0 && !hasMatchCriteria) {
       this.activeChipsEl.addClass("vl-hidden");
       return;
     }
 
     this.activeChipsEl.removeClass("vl-hidden");
+
+    if (hasMatchCriteria) {
+      const isHighlight = state.filterMatchMode === "highlight";
+      const modePill = createClickable(
+        this.activeChipsEl,
+        {
+          cls: `vl-match-mode-chip ${isHighlight ? "is-highlight" : ""}`,
+          title: isHighlight
+            ? "当前为高亮模式（保留全局结构），点击切换为隐藏未命中"
+            : "当前为隐藏模式（仅展示命中项），点击切换为保留结构高亮",
+        },
+        () =>
+          this.callbacks.onFilterMatchModeChange(
+            isHighlight ? "hide" : "highlight"
+          )
+      );
+      const modeIcon = modePill.createSpan({ cls: "vl-chip-icon" });
+      setIcon(modeIcon, isHighlight ? "highlighter" : "filter");
+      modePill.createSpan({
+        text: isHighlight ? "高亮模式" : "隐藏模式",
+      });
+
+      if (isHighlight) {
+        this.activeChipsEl.createSpan({
+          cls: `vl-match-stat-chip ${matchedFileCount === 0 ? "is-zero" : ""}`,
+          text: `命中 ${matchedFileCount} / ${totalFileCount}`,
+        });
+      }
+    }
+
     for (const c of chips) {
       const pill = createClickable(
         this.activeChipsEl,

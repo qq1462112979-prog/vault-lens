@@ -42,7 +42,7 @@ export function renderMasonryColumns<T>(
   items: MasonryItem<T>[],
   colCount: number,
   density: CardDensity,
-  renderItem: (colEl: HTMLElement, data: T) => void
+  renderItem: (colEl: HTMLElement, data: T, index: number) => void
 ): void {
   const wrapperEl = parentEl.createDiv({
     cls: `vl-masonry vl-density-${density}`,
@@ -73,8 +73,8 @@ export function renderMasonryColumns<T>(
       }
     }
 
-    renderItem(columns[targetCol], item.data);
-    colWeights[targetCol] += Math.max(2, item.weight);
+    renderItem(columns[targetCol], item.data, i);
+    colWeights[targetCol] += Math.max(1.2, item.weight);
   }
 }
 

@@ -1,4 +1,4 @@
-import { App, HoverParent, setIcon } from "obsidian";
+import { App, HoverParent, TFile, TFolder, setIcon } from "obsidian";
 import type {
   FilteredFileNode,
   FilteredFolderNode,
@@ -13,6 +13,7 @@ import {
 } from "./masonry-layout";
 import {
   bindHoverPreview,
+  buildFileTooltip,
   createClickable,
   getVisibleHeadings,
   openFileOrHeading,
@@ -31,7 +32,16 @@ export interface FolderCardRenderContext {
   onDrillDown: (folderPath: string) => void;
   onTogglePinFolder: (folderPath: string) => void;
   onCreateNewNote: (folderPath: string) => void;
+  onCreateNewFolder: (folderPath: string) => void;
+  onDeleteFile: (file: TFile) => void;
+  onDeleteFolder: (folder: TFolder) => void;
+  onOpenFolderInMindMap: (folderNode: FilteredFolderNode) => void;
   onToggleFolderCardExpand: (folderPath: string) => void;
+  onToggleCardCollapse: (
+    cardPath: string,
+    cardEl: HTMLElement,
+    btnEl: HTMLElement
+  ) => void;
   onToggleFileOutline: (filePath: string) => void;
   onTogglePinnedStrip: () => void;
 }
@@ -69,7 +79,7 @@ export function renderFolderCardsView(
     masonryItems,
     colCount,
     ctx.state.cardDensity,
-    (colEl, sub) => renderSingleFolderCard(colEl, sub, ctx)
+    (colEl, sub, idx) => renderSingleFolderCard(colEl, sub, ctx, idx)
   );
 }
 
@@ -77,6 +87,9 @@ function estimateFolderCardWeight(
   folder: FilteredFolderNode,
   ctx: FolderCardRenderContext
 ): number {
+  if (ctx.state.collapsedCardPaths.includes(folder.path)) {
+    return 1.3;
+  }
   const isExpanded =
     ctx.hasActiveSearch || ctx.state.expandedFolderCards.includes(folder.path);
   const limit = ctx.settings.maxItemsPerFolderCard;
@@ -120,7 +133,20 @@ function renderDirectFilesBanner(
   directFiles: FilteredFileNode[],
   ctx: FolderCardRenderContext
 ): void {
-  const bannerEl = containerEl.createDiv({ cls: "vl-direct-banner" });
+  const isHighlightMode =
+    ctx.hasActiveSearch && ctx.state.filterMatchMode === "highlight";
+  const matchedDirectCount = isHighlightMode
+    ? directFiles.filter((f) => f.isFilterMatch).length
+    : 0;
+  const bannerEl = containerEl.createDiv({
+    cls: `vl-direct-banner ${
+      isHighlightMode
+        ? matchedDirectCount > 0
+          ? "vl-is-match"
+          : "vl-is-dimmed"
+        : ""
+    }`,
+  });
 
   const headerEl = bannerEl.createDiv({ cls: "vl-direct-banner-head" });
   const labelEl = headerEl.createDiv({ cls: "vl-direct-banner-label" });
@@ -128,18 +154,33 @@ function renderDirectFilesBanner(
   setIcon(labelIcon, "files");
   labelEl.createSpan({ text: "当前目录文件" });
   labelEl.createSpan({
-    cls: "vl-direct-banner-count",
-    text: String(directFiles.length),
+    cls: `vl-direct-banner-count ${
+      isHighlightMode && matchedDirectCount > 0 ? "vl-count-hit" : ""
+    }`,
+    text:
+      isHighlightMode && matchedDirectCount > 0
+        ? `${matchedDirectCount}/${directFiles.length}`
+        : String(directFiles.length),
   });
 
   const collapsed = ctx.state.pinnedStripCollapsed;
   const canToggle = directFiles.length > 4;
   if (canToggle) {
+    const hiddenMatched =
+      isHighlightMode && collapsed
+        ? directFiles.slice(4).filter((f) => f.isFilterMatch).length
+        : 0;
     createClickable(
       headerEl,
       {
-        cls: "vl-direct-banner-meta",
-        text: collapsed ? `展开全部 (${directFiles.length}) ▾` : `收起 ▴`,
+        cls: `vl-direct-banner-meta ${
+          hiddenMatched > 0 ? "has-hidden-matches" : ""
+        }`,
+        text: collapsed
+          ? hiddenMatched > 0
+            ? `展开全部 (${directFiles.length}，含 ${hiddenMatched} 项命中) ▾`
+            : `展开全部 (${directFiles.length}) ▾`
+          : `收起 ▴`,
       },
       () => ctx.onTogglePinnedStrip()
     );
@@ -149,11 +190,16 @@ function renderDirectFilesBanner(
   const shown = collapsed ? directFiles.slice(0, 4) : directFiles;
 
   for (const file of shown) {
+    const matchCls = isHighlightMode
+      ? file.isFilterMatch
+        ? "vl-is-match"
+        : "vl-is-dimmed"
+      : "";
     const itemBtn = createClickable(
       gridEl,
       {
-        cls: `vl-direct-item ${file.isEntryNote ? "is-entry" : ""}`,
-        title: file.path,
+        cls: `vl-direct-item ${file.isEntryNote ? "is-entry" : ""} ${matchCls}`,
+        title: buildFileTooltip(file),
       },
       (e) =>
         openFileOrHeading(ctx.app, file.file, undefined, e.ctrlKey || e.metaKey)
@@ -173,7 +219,7 @@ function renderDirectFilesBanner(
 
     bindHoverPreview(ctx.app, ctx.hoverParent, itemBtn, file.file);
     itemBtn.addEventListener("contextmenu", (e) =>
-      showFileContextMenu(ctx.app, e, file.file)
+      showFileContextMenu(ctx.app, e, file.file, ctx.onDeleteFile)
     );
   }
 }
@@ -181,12 +227,25 @@ function renderDirectFilesBanner(
 function renderSingleFolderCard(
   colEl: HTMLElement,
   folder: FilteredFolderNode,
-  ctx: FolderCardRenderContext
+  ctx: FolderCardRenderContext,
+  index: number
 ): void {
   const isPinned = ctx.state.pinnedFolders.includes(folder.path);
+  const isCollapsed = ctx.state.collapsedCardPaths.includes(folder.path);
+  const isHighlightMode =
+    ctx.hasActiveSearch && ctx.state.filterMatchMode === "highlight";
+  const cardMatchCls = isHighlightMode
+    ? folder.hasFilterMatch
+      ? "vl-is-match"
+      : "vl-is-dimmed"
+    : "";
   const cardEl = colEl.createDiv({
-    cls: `vl-card vl-folder-card ${isPinned ? "is-pinned-card" : ""}`,
+    cls: `vl-card vl-folder-card ${
+      isPinned ? "is-pinned-card" : ""
+    } ${isCollapsed ? "is-collapsed" : ""} ${cardMatchCls}`,
+    attr: { "data-vl-card-path": folder.path },
   });
+  cardEl.style.setProperty("--vl-stagger-idx", String(Math.min(index, 7)));
 
   const headEl = cardEl.createDiv({ cls: "vl-folder-head" });
   const titleBtn = createClickable(
@@ -200,11 +259,16 @@ function renderSingleFolderCard(
     cls: `vl-folder-title ${folder.matchedFolderName ? "vl-match-highlight" : ""}`,
     text: folder.name,
   });
+  const countHasHit = isHighlightMode && folder.matchedFileCount > 0;
   titleBtn.createSpan({
-    cls: "vl-folder-count",
-    text: String(folder.totalFileCount),
+    cls: `vl-folder-count ${countHasHit ? "vl-count-hit" : ""}`,
+    text: countHasHit
+      ? `${folder.matchedFileCount}/${folder.totalFileCount}`
+      : String(folder.totalFileCount),
     attr: {
-      title: `共 ${folder.totalFileCount} 份文件，${folder.totalSubfolderCount} 个子目录`,
+      title: countHasHit
+        ? `命中 ${folder.matchedFileCount} / 共 ${folder.totalFileCount} 份文件，${folder.totalSubfolderCount} 个子目录`
+        : `共 ${folder.totalFileCount} 份文件，${folder.totalSubfolderCount} 个子目录`,
     },
   });
 
@@ -238,27 +302,54 @@ function renderSingleFolderCard(
   );
   setIcon(pinBtn, "star");
 
+  const collapseBtn = createClickable(
+    actionsEl,
+    {
+      cls: "vl-mini-icon-btn vl-card-collapse-btn",
+      ariaLabel: isCollapsed ? "展开此卡片" : "折叠此卡片",
+      title: isCollapsed ? "展开此卡片" : "折叠此卡片",
+    },
+    (e) => {
+      e.stopPropagation();
+      ctx.onToggleCardCollapse(folder.path, cardEl, collapseBtn);
+    }
+  );
+  setIcon(collapseBtn, "chevron-down");
+
   headEl.addEventListener("contextmenu", (e) =>
     showFolderContextMenu(
       ctx.app,
       e,
-      folder.folder,
+      folder,
       isPinned,
       ctx.onDrillDown,
       ctx.onTogglePinFolder,
-      ctx.onCreateNewNote
+      ctx.onCreateNewNote,
+      ctx.onCreateNewFolder,
+      ctx.onDeleteFolder,
+      ctx.onOpenFolderInMindMap
     )
   );
 
-  const bodyEl = cardEl.createDiv({ cls: "vl-folder-body" });
+  const collapsibleEl = cardEl.createDiv({ cls: "vl-card-collapsible" });
+  const collapsibleInnerEl = collapsibleEl.createDiv({
+    cls: "vl-card-collapsible-inner",
+  });
 
+  const bodyEl = collapsibleInnerEl.createDiv({ cls: "vl-folder-body" });
+
+  const autoExpandByFilter = ctx.hasActiveSearch && !isHighlightMode;
   const isExpanded =
-    ctx.hasActiveSearch || ctx.state.expandedFolderCards.includes(folder.path);
+    autoExpandByFilter || ctx.state.expandedFolderCards.includes(folder.path);
   const limit = ctx.settings.maxItemsPerFolderCard;
   const visibleFiles = isExpanded
     ? folder.directFiles
     : folder.directFiles.slice(0, limit);
   const hiddenCount = folder.directFiles.length - visibleFiles.length;
+  const hiddenMatchedCount =
+    isHighlightMode && hiddenCount > 0
+      ? folder.directFiles.slice(limit).filter((f) => f.isFilterMatch).length
+      : 0;
 
   if (visibleFiles.length > 0) {
     const fileListEl = bodyEl.createDiv({ cls: "vl-file-list" });
@@ -268,14 +359,20 @@ function renderSingleFolderCard(
 
     if (
       hiddenCount > 0 ||
-      (isExpanded && folder.directFiles.length > limit && !ctx.hasActiveSearch)
+      (isExpanded && folder.directFiles.length > limit && !autoExpandByFilter)
     ) {
       createClickable(
         bodyEl,
         {
-          cls: "vl-more-link-btn",
+          cls: `vl-more-link-btn ${
+            hiddenMatchedCount > 0 ? "has-hidden-matches" : ""
+          }`,
           text:
-            hiddenCount > 0 ? `展开其余 ${hiddenCount} 项 ▾` : `收起列表 ▴`,
+            hiddenCount > 0
+              ? hiddenMatchedCount > 0
+                ? `展开其余 ${hiddenCount} 项（含 ${hiddenMatchedCount} 项命中）▾`
+                : `展开其余 ${hiddenCount} 项 ▾`
+              : `收起列表 ▴`,
         },
         () => ctx.onToggleFolderCardExpand(folder.path)
       );
@@ -287,25 +384,53 @@ function renderSingleFolderCard(
   }
 
   if (folder.directFiles.length > 0 && folder.subfolders.length > 0) {
-    const footerEl = cardEl.createDiv({ cls: "vl-subfolder-footer" });
+    const footerEl = collapsibleInnerEl.createDiv({
+      cls: "vl-subfolder-footer",
+    });
     const subLabel = footerEl.createDiv({ cls: "vl-subfolder-label" });
     subLabel.setText(`子目录 · ${folder.subfolders.length}`);
     const listWrap = footerEl.createDiv({ cls: "vl-subfolder-list" });
     for (const nested of folder.subfolders) {
+      const nestedMatchCls = isHighlightMode
+        ? nested.hasFilterMatch
+          ? "vl-is-match"
+          : "vl-is-dimmed"
+        : "";
+      const nestedHasHit = isHighlightMode && nested.matchedFileCount > 0;
       const pill = createClickable(
         listWrap,
-        { cls: "vl-ghost-pill", title: `钻入：${nested.path}` },
+        {
+          cls: `vl-ghost-pill ${nestedMatchCls}`,
+          title: `钻入：${nested.path}`,
+        },
         () => ctx.onDrillDown(nested.path)
       );
       const subIcon = pill.createSpan({ cls: "vl-pill-folder-icon" });
       setIcon(subIcon, "folder");
       pill.createSpan({ cls: "vl-pill-name", text: nested.name });
       pill.createSpan({
-        cls: "vl-pill-count",
-        text: String(nested.totalFileCount),
+        cls: `vl-pill-count ${nestedHasHit ? "vl-count-hit" : ""}`,
+        text: nestedHasHit
+          ? `${nested.matchedFileCount}/${nested.totalFileCount}`
+          : String(nested.totalFileCount),
       });
       const chevron = pill.createSpan({ cls: "vl-pill-chevron" });
       setIcon(chevron, "chevron-right");
+
+      pill.addEventListener("contextmenu", (e) =>
+        showFolderContextMenu(
+          ctx.app,
+          e,
+          nested,
+          ctx.state.pinnedFolders.includes(nested.path),
+          ctx.onDrillDown,
+          ctx.onTogglePinFolder,
+          ctx.onCreateNewNote,
+          ctx.onCreateNewFolder,
+          ctx.onDeleteFolder,
+          ctx.onOpenFolderInMindMap
+        )
+      );
     }
   }
 }
@@ -315,14 +440,21 @@ function renderFolderCardFileItem(
   file: FilteredFileNode,
   ctx: FolderCardRenderContext
 ): void {
+  const isHighlightMode =
+    ctx.hasActiveSearch && ctx.state.filterMatchMode === "highlight";
   const hasHeadings = file.headings.length > 0;
   const userExpanded = ctx.state.expandedFileOutlines.includes(file.path);
   const autoExpandedBySearch =
     ctx.hasActiveSearch && file.matchedHeadingLines.length > 0;
   const showOutline = hasHeadings && (userExpanded || autoExpandedBySearch);
+  const matchCls = isHighlightMode
+    ? file.isFilterMatch
+      ? "vl-is-match"
+      : "vl-is-dimmed"
+    : "";
 
   const itemWrap = listEl.createDiv({
-    cls: `vl-file-block ${showOutline ? "is-expanded-well" : ""}`,
+    cls: `vl-file-block ${showOutline ? "is-expanded-well" : ""} ${matchCls}`,
   });
 
   const rowEl = itemWrap.createDiv({
@@ -331,7 +463,7 @@ function renderFolderCardFileItem(
 
   const fileBtn = createClickable(
     rowEl,
-    { cls: "vl-file-link-btn", title: file.path },
+    { cls: "vl-file-link-btn", title: buildFileTooltip(file) },
     (e) =>
       openFileOrHeading(ctx.app, file.file, undefined, e.ctrlKey || e.metaKey)
   );
@@ -373,7 +505,7 @@ function renderFolderCardFileItem(
   }
 
   rowEl.addEventListener("contextmenu", (e) =>
-    showFileContextMenu(ctx.app, e, file.file)
+    showFileContextMenu(ctx.app, e, file.file, ctx.onDeleteFile)
   );
 
   if (showOutline) {
@@ -419,12 +551,21 @@ function renderNestedSubfolderPreview(
   subfolders: FilteredFolderNode[],
   ctx: FolderCardRenderContext
 ): void {
+  const isHighlightMode =
+    ctx.hasActiveSearch && ctx.state.filterMatchMode === "highlight";
+  const autoExpandByFilter = ctx.hasActiveSearch && !isHighlightMode;
   const listEl = bodyEl.createDiv({ cls: "vl-nested-list" });
   const maxGroups = Math.max(4, Math.min(ctx.settings.maxItemsPerFolderCard, 8));
-  const shown = ctx.hasActiveSearch ? subfolders : subfolders.slice(0, maxGroups);
+  const shown = autoExpandByFilter ? subfolders : subfolders.slice(0, maxGroups);
 
   for (const sub of shown) {
-    const groupEl = listEl.createDiv({ cls: "vl-nested-row" });
+    const rowMatchCls = isHighlightMode
+      ? sub.hasFilterMatch
+        ? "vl-is-match"
+        : "vl-is-dimmed"
+      : "";
+    const subHasHit = isHighlightMode && sub.matchedFileCount > 0;
+    const groupEl = listEl.createDiv({ cls: `vl-nested-row ${rowMatchCls}` });
     const subBtn = createClickable(
       groupEl,
       { cls: "vl-nested-head-btn", title: `钻入：${sub.path}` },
@@ -437,20 +578,42 @@ function renderNestedSubfolderPreview(
       text: sub.name,
     });
     subBtn.createSpan({
-      cls: "vl-folder-count",
-      text: String(sub.totalFileCount),
+      cls: `vl-folder-count ${subHasHit ? "vl-count-hit" : ""}`,
+      text: subHasHit
+        ? `${sub.matchedFileCount}/${sub.totalFileCount}`
+        : String(sub.totalFileCount),
     });
+
+    subBtn.addEventListener("contextmenu", (e) =>
+      showFolderContextMenu(
+        ctx.app,
+        e,
+        sub,
+        ctx.state.pinnedFolders.includes(sub.path),
+        ctx.onDrillDown,
+        ctx.onTogglePinFolder,
+        ctx.onCreateNewNote,
+        ctx.onCreateNewFolder,
+        ctx.onDeleteFolder,
+        ctx.onOpenFolderInMindMap
+      )
+    );
 
     const previewFiles = sub.directFiles.slice(0, 2);
     if (previewFiles.length > 0) {
       const previewEl = groupEl.createDiv({ cls: "vl-nested-files" });
       for (const file of previewFiles) {
+        const fileMatchCls = isHighlightMode
+          ? file.isFilterMatch
+            ? "vl-is-match"
+            : "vl-is-dimmed"
+          : "";
         const fBtn = createClickable(
           previewEl,
           {
-            cls: "vl-nested-file-link",
+            cls: `vl-nested-file-link ${fileMatchCls}`,
             text: file.displayName,
-            title: file.path,
+            title: buildFileTooltip(file),
           },
           (e) =>
             openFileOrHeading(
@@ -461,14 +624,25 @@ function renderNestedSubfolderPreview(
             )
         );
         bindHoverPreview(ctx.app, ctx.hoverParent, fBtn, file.file);
+        fBtn.addEventListener("contextmenu", (e) =>
+          showFileContextMenu(ctx.app, e, file.file, ctx.onDeleteFile)
+        );
       }
     }
   }
 
-  if (!ctx.hasActiveSearch && subfolders.length > maxGroups) {
+  if (!autoExpandByFilter && subfolders.length > maxGroups) {
+    const hiddenSubMatches = isHighlightMode
+      ? subfolders
+          .slice(maxGroups)
+          .reduce((acc, s) => acc + s.matchedFileCount, 0)
+      : 0;
     bodyEl.createDiv({
-      cls: "vl-muted-hint",
-      text: `还有 ${subfolders.length - maxGroups} 个子目录，点击标题钻入`,
+      cls: `vl-muted-hint ${hiddenSubMatches > 0 ? "has-hidden-matches" : ""}`,
+      text:
+        hiddenSubMatches > 0
+          ? `还有 ${subfolders.length - maxGroups} 个子目录（含 ${hiddenSubMatches} 项命中），点击标题钻入`
+          : `还有 ${subfolders.length - maxGroups} 个子目录，点击标题钻入`,
     });
   }
 }

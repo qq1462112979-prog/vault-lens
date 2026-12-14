@@ -110,6 +110,7 @@ export class VaultLensSettingTab extends PluginSettingTab {
           .addOption("auto", "自动切换（推荐）")
           .addOption("folder-cards", "目录卡片")
           .addOption("note-outline", "笔记大纲")
+          .addOption("mindmap", "导图视图（需 MindMap Lens）")
           .setValue(this.plugin.settings.defaultViewMode)
           .onChange(async (val) => {
             const mode = val as ViewMode;

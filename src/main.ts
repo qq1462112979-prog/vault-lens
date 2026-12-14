@@ -12,6 +12,7 @@ import {
 } from "./types";
 import { VaultLensSettingTab } from "./settings";
 import { ContentMapView } from "./view/content-map-view";
+import { NewFolderModal } from "./view/new-folder-modal";
 import { VIEW_TYPE_VAULT_LENS } from "./view/ui-helpers";
 
 export default class VaultLensPlugin extends Plugin {
@@ -33,6 +34,13 @@ export default class VaultLensPlugin extends Plugin {
       isMouseSideButtonEnabled: () => this.settings.enableMouseSideButtonUp,
       onOpenContentMap: (folderPath) => {
         void this.activateView(folderPath);
+      },
+      onRequestCreateFolder: (folderPath) => {
+        new NewFolderModal(this.app, folderPath, (result) => {
+          if (result.enterAfterCreate) {
+            this.folderFocus.navigateTo(result.folderPath);
+          }
+        }).open();
       },
     });
     this.folderFocus.start();
@@ -177,6 +185,17 @@ export default class VaultLensPlugin extends Plugin {
         return true;
       },
     });
+
+    this.addCommand({
+      id: "open-current-scope-in-mindmap",
+      name: "在 MindMap Lens 独立导图视图中打开当前地图范围",
+      callback: async () => {
+        const view = await this.activateView();
+        if (view) {
+          await view.openInMindMap();
+        }
+      },
+    });
   }
 
   public async activateView(
@@ -263,6 +282,9 @@ export default class VaultLensPlugin extends Plugin {
         : [],
       expandedFileOutlines: Array.isArray(raw?.viewState?.expandedFileOutlines)
         ? raw.viewState.expandedFileOutlines
+        : [],
+      collapsedCardPaths: Array.isArray(raw?.viewState?.collapsedCardPaths)
+        ? raw.viewState.collapsedCardPaths
         : [],
       pinnedFolders: Array.isArray(raw?.viewState?.pinnedFolders)
         ? raw.viewState.pinnedFolders

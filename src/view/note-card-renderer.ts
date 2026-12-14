@@ -1,4 +1,4 @@
-import { App, HoverParent, setIcon } from "obsidian";
+import { App, HoverParent, TFile, setIcon } from "obsidian";
 import type {
   FilteredFileNode,
   FilteredFolderNode,
@@ -14,6 +14,7 @@ import {
 } from "./masonry-layout";
 import {
   bindHoverPreview,
+  buildFileTooltip,
   createClickable,
   formatRelativeMtime,
   getVisibleHeadings,
@@ -33,7 +34,13 @@ export interface NoteCardRenderContext {
   onSelectTag: (tag: string) => void;
   onSelectProperty: (key: string, value: string) => void;
   onToggleFileOutline: (filePath: string) => void;
+  onToggleCardCollapse: (
+    cardPath: string,
+    cardEl: HTMLElement,
+    btnEl: HTMLElement
+  ) => void;
   onCreateNewNote: (folderPath: string) => void;
+  onDeleteFile: (file: TFile) => void;
 }
 
 interface NoteSection {
@@ -95,9 +102,19 @@ export function renderNoteOutlineView(
     return;
   }
 
+  const isHighlightMode =
+    ctx.hasActiveSearch && ctx.state.filterMatchMode === "highlight";
+
   for (const section of sections) {
+    const matchedInSection = isHighlightMode
+      ? section.files.filter((f) => f.isFilterMatch).length
+      : 0;
     const sectionEl = containerEl.createDiv({ cls: "vl-note-section" });
-    const headEl = sectionEl.createDiv({ cls: "vl-note-section-header" });
+    const headEl = sectionEl.createDiv({
+      cls: `vl-note-section-header ${
+        isHighlightMode && matchedInSection === 0 ? "vl-is-dimmed" : ""
+      }`,
+    });
 
     const leftEl = headEl.createDiv({ cls: "vl-note-section-left" });
     if (section.canDrill) {
@@ -110,9 +127,12 @@ export function renderNoteOutlineView(
     } else {
       leftEl.createSpan({ cls: "vl-section-title-static", text: section.title });
     }
+    const secHasHit = isHighlightMode && matchedInSection > 0;
     leftEl.createSpan({
-      cls: "vl-folder-count",
-      text: String(section.files.length),
+      cls: `vl-folder-count ${secHasHit ? "vl-count-hit" : ""}`,
+      text: secHasHit
+        ? `${matchedInSection}/${section.files.length}`
+        : String(section.files.length),
     });
 
     const addBtn = createClickable(
@@ -148,7 +168,7 @@ function renderNoteMasonryGroup(
     items,
     colCount,
     ctx.state.cardDensity,
-    (colEl, file) => renderSingleNoteCard(colEl, file, ctx)
+    (colEl, file, idx) => renderSingleNoteCard(colEl, file, ctx, idx)
   );
 }
 
@@ -156,6 +176,9 @@ function estimateNoteCardWeight(
   file: FilteredFileNode,
   ctx: NoteCardRenderContext
 ): number {
+  if (ctx.state.collapsedCardPaths.includes(file.path)) {
+    return 1.3;
+  }
   let weight = 3.2;
   if (file.frontmatterBadges.length > 0 || file.tags.length > 0) {
     weight += 1.4;
@@ -205,18 +228,29 @@ function collectSubfolderSections(
 function renderSingleNoteCard(
   colEl: HTMLElement,
   file: FilteredFileNode,
-  ctx: NoteCardRenderContext
+  ctx: NoteCardRenderContext,
+  index: number
 ): void {
+  const isCollapsed = ctx.state.collapsedCardPaths.includes(file.path);
+  const isHighlightMode =
+    ctx.hasActiveSearch && ctx.state.filterMatchMode === "highlight";
+  const matchCls = isHighlightMode
+    ? file.isFilterMatch
+      ? "vl-is-match"
+      : "vl-is-dimmed"
+    : "";
   const cardEl = colEl.createDiv({
     cls: `vl-card vl-note-card vl-note-kind-${file.kind} ${
       file.isEntryNote ? "is-entry-card" : ""
-    }`,
+    } ${isCollapsed ? "is-collapsed" : ""} ${matchCls}`,
+    attr: { "data-vl-card-path": file.path },
   });
+  cardEl.style.setProperty("--vl-stagger-idx", String(Math.min(index, 7)));
 
   const headEl = cardEl.createDiv({ cls: "vl-note-head" });
   const titleBtn = createClickable(
     headEl,
-    { cls: "vl-note-title-btn", title: file.path },
+    { cls: "vl-note-title-btn", title: buildFileTooltip(file) },
     (e) =>
       openFileOrHeading(ctx.app, file.file, undefined, e.ctrlKey || e.metaKey)
   );
@@ -226,21 +260,44 @@ function renderSingleNoteCard(
 
   bindHoverPreview(ctx.app, ctx.hoverParent, titleBtn, file.file);
 
+  const headRightEl = headEl.createDiv({ cls: "vl-note-head-right" });
   if (file.kind !== "markdown") {
-    headEl.createSpan({
+    headRightEl.createSpan({
       cls: `vl-soft-tag vl-soft-tag-${file.kind}`,
       text: FILE_KIND_LABELS[file.kind],
     });
   } else if (file.isEntryNote) {
-    headEl.createSpan({ cls: "vl-soft-tag vl-soft-tag-entry", text: "入口" });
+    headRightEl.createSpan({
+      cls: "vl-soft-tag vl-soft-tag-entry",
+      text: "入口",
+    });
   }
 
+  const collapseBtn = createClickable(
+    headRightEl,
+    {
+      cls: "vl-mini-icon-btn vl-card-collapse-btn",
+      ariaLabel: isCollapsed ? "展开此卡片" : "折叠此卡片",
+      title: isCollapsed ? "展开此卡片" : "折叠此卡片",
+    },
+    (e) => {
+      e.stopPropagation();
+      ctx.onToggleCardCollapse(file.path, cardEl, collapseBtn);
+    }
+  );
+  setIcon(collapseBtn, "chevron-down");
+
   cardEl.addEventListener("contextmenu", (e) =>
-    showFileContextMenu(ctx.app, e, file.file)
+    showFileContextMenu(ctx.app, e, file.file, ctx.onDeleteFile)
   );
 
+  const collapsibleEl = cardEl.createDiv({ cls: "vl-card-collapsible" });
+  const collapsibleInnerEl = collapsibleEl.createDiv({
+    cls: "vl-card-collapsible-inner",
+  });
+
   if (file.frontmatterBadges.length > 0 || file.tags.length > 0) {
-    const metaEl = cardEl.createDiv({ cls: "vl-note-meta-bar" });
+    const metaEl = collapsibleInnerEl.createDiv({ cls: "vl-note-meta-bar" });
 
     for (const badge of file.frontmatterBadges.slice(0, 3)) {
       const isSelected =
@@ -288,7 +345,7 @@ function renderSingleNoteCard(
     }
   }
 
-  const bodyEl = cardEl.createDiv({ cls: "vl-note-body" });
+  const bodyEl = collapsibleInnerEl.createDiv({ cls: "vl-note-body" });
 
   if (file.kind !== "markdown") {
     bodyEl.createDiv({

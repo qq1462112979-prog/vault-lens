@@ -6,13 +6,15 @@ import {
 
 export type SupportedFileKind = "markdown" | "canvas" | "sheet" | "pdf" | "other";
 
-export type ViewMode = "auto" | "folder-cards" | "note-outline";
+export type ViewMode = "auto" | "folder-cards" | "note-outline" | "mindmap";
 
 export type OutlineDepth = 0 | 1 | 2 | 3;
 
 export type CardDensity = "compact" | "normal" | "wide";
 
 export type SortMode = "name-asc" | "mtime-desc";
+
+export type FilterMatchMode = "hide" | "highlight";
 
 export interface HeadingItem {
   heading: string;
@@ -65,6 +67,7 @@ export interface FolderNode {
 export interface FilteredFileNode extends FileNode {
   matchedHeadingLines: number[];
   matchedSelf: boolean;
+  isFilterMatch: boolean;
 }
 
 export interface FilteredFolderNode {
@@ -76,6 +79,8 @@ export interface FilteredFolderNode {
   totalFileCount: number;
   totalSubfolderCount: number;
   matchedFolderName: boolean;
+  matchedFileCount: number;
+  hasFilterMatch: boolean;
 }
 
 export interface FilterCriteria {
@@ -85,6 +90,7 @@ export interface FilterCriteria {
   selectedPropertyKey: string;
   selectedPropertyValue: string;
   showEmptyFolders: boolean;
+  matchMode: FilterMatchMode;
 }
 
 export interface TagCountItem {
@@ -112,15 +118,18 @@ export interface VaultLensViewState {
   focusedFolderPath: string;
   viewMode: ViewMode;
   outlineDepth: OutlineDepth;
+  mindmapHeadingDepth: OutlineDepth;
   cardDensity: CardDensity;
   enabledKinds: Record<SupportedFileKind, boolean>;
   selectedTag: string;
   selectedPropertyKey: string;
   selectedPropertyValue: string;
+  filterMatchMode: FilterMatchMode;
   drawerOpen: boolean;
   expandedDrawerFolders: string[];
   expandedFolderCards: string[];
   expandedFileOutlines: string[];
+  collapsedCardPaths: string[];
   pinnedStripCollapsed: boolean;
   pinnedFolders: string[];
 }
@@ -156,6 +165,7 @@ export const DEFAULT_VIEW_STATE: VaultLensViewState = {
   focusedFolderPath: "",
   viewMode: "auto",
   outlineDepth: 2,
+  mindmapHeadingDepth: 0,
   cardDensity: "normal",
   enabledKinds: {
     markdown: true,
@@ -167,10 +177,12 @@ export const DEFAULT_VIEW_STATE: VaultLensViewState = {
   selectedTag: "",
   selectedPropertyKey: "",
   selectedPropertyValue: "",
+  filterMatchMode: "hide",
   drawerOpen: false,
   expandedDrawerFolders: [],
   expandedFolderCards: [],
   expandedFileOutlines: [],
+  collapsedCardPaths: [],
   pinnedStripCollapsed: false,
   pinnedFolders: [],
 };

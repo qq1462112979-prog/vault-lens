@@ -24,16 +24,28 @@ export class FilterEngine {
     const hasQuery = criteria.query.trim().length > 0;
     const hasTag = criteria.selectedTag.trim().length > 0;
     const hasProp = criteria.selectedPropertyKey.trim().length > 0;
-    const hideEmpty = !criteria.showEmptyFolders || hasQuery || hasTag || hasProp;
+    const hasActiveFilter = hasQuery || hasTag || hasProp;
+    const highlightMode = criteria.matchMode === "highlight" && hasActiveFilter;
+    const hideEmpty =
+      !criteria.showEmptyFolders || (hasActiveFilter && !highlightMode);
 
-    return this.filterRecursive(folder, criteria, false, hideEmpty);
+    return this.filterRecursive(
+      folder,
+      criteria,
+      false,
+      hideEmpty,
+      hasActiveFilter,
+      highlightMode
+    );
   }
 
   private filterRecursive(
     folder: FolderNode,
     criteria: FilterCriteria,
     ancestorNameMatched: boolean,
-    hideEmpty: boolean
+    hideEmpty: boolean,
+    hasActiveFilter: boolean,
+    highlightMode: boolean
   ): FilteredFolderNode {
     const query = criteria.query.trim();
     const matchedFolderName =
@@ -43,16 +55,33 @@ export class FilterEngine {
     const folderHit = ancestorNameMatched || matchedFolderName;
 
     const directFiles: FilteredFileNode[] = [];
+    let matchedDirectCount = 0;
     for (const file of folder.directFiles) {
-      const filtered = this.matchFile(file, criteria, folderHit);
+      const filtered = this.matchFile(
+        file,
+        criteria,
+        folderHit,
+        hasActiveFilter,
+        highlightMode
+      );
       if (filtered) {
         directFiles.push(filtered);
+        if (filtered.isFilterMatch) {
+          matchedDirectCount++;
+        }
       }
     }
 
     const subfolders: FilteredFolderNode[] = [];
     for (const sub of folder.subfolders) {
-      const filteredSub = this.filterRecursive(sub, criteria, folderHit, hideEmpty);
+      const filteredSub = this.filterRecursive(
+        sub,
+        criteria,
+        folderHit,
+        hideEmpty,
+        hasActiveFilter,
+        highlightMode
+      );
       if (
         !hideEmpty ||
         filteredSub.totalFileCount > 0 ||
@@ -64,10 +93,20 @@ export class FilterEngine {
 
     let totalFileCount = directFiles.length;
     let totalSubfolderCount = subfolders.length;
+    let matchedFileCount = matchedDirectCount;
+    let subHasMatch = false;
     for (const sub of subfolders) {
       totalFileCount += sub.totalFileCount;
       totalSubfolderCount += sub.totalSubfolderCount;
+      matchedFileCount += sub.matchedFileCount;
+      if (sub.hasFilterMatch) {
+        subHasMatch = true;
+      }
     }
+
+    const hasFilterMatch =
+      hasActiveFilter &&
+      (matchedFolderName || matchedFileCount > 0 || subHasMatch);
 
     return {
       folder: folder.folder,
@@ -78,32 +117,55 @@ export class FilterEngine {
       totalFileCount,
       totalSubfolderCount,
       matchedFolderName,
+      matchedFileCount,
+      hasFilterMatch,
     };
   }
 
   private matchFile(
     file: FileNode,
     criteria: FilterCriteria,
-    ancestorFolderMatched: boolean
+    ancestorFolderMatched: boolean,
+    hasActiveFilter: boolean,
+    highlightMode: boolean
   ): FilteredFileNode | null {
     if (!criteria.enabledKinds[file.kind]) {
       return null;
     }
+
+    if (!hasActiveFilter) {
+      return {
+        ...file,
+        matchedHeadingLines: [],
+        matchedSelf: true,
+        isFilterMatch: false,
+      };
+    }
+
+    const unmatchedResult = (): FilteredFileNode | null =>
+      highlightMode
+        ? {
+            ...file,
+            matchedHeadingLines: [],
+            matchedSelf: false,
+            isFilterMatch: false,
+          }
+        : null;
 
     const selectedTag = criteria.selectedTag.trim();
     if (selectedTag) {
       const hasTag = file.tags.some(
         (t) => t === selectedTag || t.startsWith(`${selectedTag}/`)
       );
-      if (!hasTag) return null;
+      if (!hasTag) return unmatchedResult();
     }
 
     const propKey = criteria.selectedPropertyKey.trim();
     const propVal = criteria.selectedPropertyValue.trim();
     if (propKey) {
       const vals = file.properties[propKey];
-      if (!vals || vals.length === 0) return null;
-      if (propVal && !vals.includes(propVal)) return null;
+      if (!vals || vals.length === 0) return unmatchedResult();
+      if (propVal && !vals.includes(propVal)) return unmatchedResult();
     }
 
     const query = criteria.query.trim();
@@ -112,6 +174,7 @@ export class FilterEngine {
         ...file,
         matchedHeadingLines: [],
         matchedSelf: true,
+        isFilterMatch: true,
       };
     }
 
@@ -133,13 +196,14 @@ export class FilterEngine {
     }
 
     if (!matchedSelf && matchedHeadingLines.length === 0) {
-      return null;
+      return unmatchedResult();
     }
 
     return {
       ...file,
       matchedHeadingLines,
       matchedSelf,
+      isFilterMatch: true,
     };
   }
 
